@@ -59,18 +59,25 @@ def _validate_batch(images: list[ProcessedImage]) -> np.ndarray:
 def _encode_batch(batch: np.ndarray) -> list[Embedding]:
     model, _, device = clip_model.get_model()
 
-    # HWC uint8 (0..255) -> CHW float32 (0..1) -> CLIP mean/std.
-    # Ресайз уже сделан в preprocess(), поэтому transform из open_clip
-    # не используем — здесь остаётся только нормализация пикселей.
-    tensor = torch.from_numpy(batch.astype(np.float32))
-    tensor = tensor.permute(0, 3, 1, 2) / 255.0
-    mean = torch.tensor(clip_model.CLIP_MEAN, dtype=torch.float32, device=device)
-    std = torch.tensor(clip_model.CLIP_STD, dtype=torch.float32, device=device)
-    tensor = (tensor - mean[None, :, None, None]) / std[None, :, None, None]
+    tensor = _prepare_tensor(batch, device)
 
     with torch.no_grad():
-        features = model.encode_image(tensor.to(device))
+        features = model.encode_image(tensor)
 
     features = features / features.norm(dim=-1, keepdim=True)
     features = features.float().cpu().numpy()
     return [row for row in features]
+
+
+def _prepare_tensor(batch: np.ndarray, device: str) -> torch.Tensor:
+    """HWC uint8 (0..255) -> NCHW float32 на device, нормализованный как CLIP.
+
+    Тензор переносится на устройство до нормализации: mean/std создаются там же,
+    где лежат данные. Иначе на CUDA/MPS получаем операцию между CPU- и
+    GPU-тензорами, которая падает с RuntimeError.
+    """
+    tensor = torch.from_numpy(batch.astype(np.float32))
+    tensor = (tensor.permute(0, 3, 1, 2) / 255.0).to(device)
+    mean = torch.tensor(clip_model.CLIP_MEAN, dtype=torch.float32, device=tensor.device)
+    std = torch.tensor(clip_model.CLIP_STD, dtype=torch.float32, device=tensor.device)
+    return (tensor - mean[None, :, None, None]) / std[None, :, None, None]

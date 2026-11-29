@@ -34,13 +34,12 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from PIL import Image as PILImage
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from vintage_estimator.classifier import canonical_category  # noqa: E402
 from vintage_estimator.encoder import encode_batch, EMBEDDING_DIM  # noqa: E402
-from vintage_estimator.preprocessing import preprocess  # noqa: E402
+from vintage_estimator.preprocessing import load_image as read_image, preprocess  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA_DIR = ROOT / "data"
@@ -81,8 +80,14 @@ def image_path(lot_id: str) -> Path | None:
 
 
 def load_image(path: Path) -> np.ndarray | None:
+    """Читает фото каталога тем же путём, что CLI/API: EXIF-поворот и RGB.
+
+    Раньше здесь был np.asarray(PILImage.open(path)): для палитровых PNG это
+    давало 2D-индексы палитры, и preprocess принимал их за grayscale —
+    цвета в эмбеддинге терялись. Плюс не учитывался EXIF-поворот.
+    """
     try:
-        return np.asarray(PILImage.open(path))
+        return read_image(path)
     except Exception as exc:
         log.warning("%s: не читается (%s)", path.name, exc)
         return None

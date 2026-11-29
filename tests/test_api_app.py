@@ -57,6 +57,35 @@ def _fake_image_bytes() -> bytes:
     return buf.getvalue()
 
 
+def test_endpoint_applies_exif_orientation(monkeypatch):
+    """HTTP-слой использует общий load_image: фото с телефона не должно
+    приходить в пайплайн повёрнутым на бок."""
+    from vintage_estimator.api import app as app_module
+    from vintage_estimator.schemas import EstimationResult
+
+    captured = {}
+
+    def estimate(image, top_k=5):
+        captured["shape"] = image.shape
+        return EstimationResult(item="vase", style=None, price=None)
+
+    monkeypatch.setattr(app_module, "estimate", estimate)
+
+    image = PILImage.new("RGB", (10, 20), color=(200, 10, 10))
+    exif = PILImage.Exif()
+    exif[0x0112] = 6
+    buffer = io.BytesIO()
+    image.save(buffer, format="JPEG", exif=exif)
+
+    response = client.post(
+        "/estimate",
+        files={"file": ("photo.jpg", buffer.getvalue(), "image/jpeg")},
+    )
+
+    assert response.status_code == 200
+    assert captured["shape"] == (10, 20, 3)
+
+
 def test_estimate_endpoint_returns_pipeline_result(monkeypatch):
     classification = ClassificationResult(category="vase", style="art-deco", confidence=0.9)
     similar_items = [RetrievedItem(item_id="1", score=0.95, price=1000.0, title="Ваза")]

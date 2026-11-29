@@ -11,13 +11,13 @@ from typing import Annotated
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-import numpy as np
 from fastapi import FastAPI, File, HTTPException, Query, UploadFile
 from starlette.concurrency import run_in_threadpool
-from PIL import Image as PILImage, UnidentifiedImageError
+from PIL import Image as PILImage
 from pydantic import BaseModel
 
 from vintage_estimator.api.pipeline import estimate
+from vintage_estimator.preprocessing import load_image
 
 
 @asynccontextmanager
@@ -70,9 +70,15 @@ async def estimate_endpoint(
         )
 
     try:
-        with PILImage.open(io.BytesIO(data)) as uploaded:
-            image = np.array(uploaded.convert("RGB"))
-    except (UnidentifiedImageError, OSError, ValueError, PILImage.DecompressionBombError) as exc:
+        # load_image применяет EXIF-поворот и RGB-конверсию — тот же путь,
+        # что у CLI и сборки каталога, поэтому запрос и каталог совместимы.
+        image = load_image(io.BytesIO(data))
+    except (
+        PILImage.UnidentifiedImageError,
+        OSError,
+        ValueError,
+        PILImage.DecompressionBombError,
+    ) as exc:
         raise HTTPException(status_code=400, detail=f"не удалось прочитать изображение: {exc}") from exc
 
     result = await run_in_threadpool(estimate, image, top_k=top_k)

@@ -4,11 +4,11 @@ import sys
 from dataclasses import asdict
 from zipfile import BadZipFile
 
-import numpy as np
 from PIL import Image as PILImage
 
 from vintage_estimator.api.pipeline import estimate
 from vintage_estimator.api.runtime import initialize_catalog
+from vintage_estimator.preprocessing import load_image
 
 
 def main() -> None:
@@ -21,8 +21,7 @@ def main() -> None:
     if args.top_k < 1:
         parser.error("--top-k должен быть положительным")
     try:
-        with PILImage.open(args.image_path) as uploaded:
-            image = np.array(uploaded.convert("RGB"))
+        image = load_image(args.image_path)
     except (OSError, ValueError, PILImage.DecompressionBombError) as exc:
         print(f"не удалось прочитать изображение: {exc}", file=sys.stderr)
         raise SystemExit(1) from exc

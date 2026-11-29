@@ -20,7 +20,9 @@ def load_image(source: str | Path | BinaryIO) -> Image:
     """
     with PILImage.open(source) as opened:
         oriented = ImageOps.exif_transpose(opened)
-        return np.asarray(oriented.convert("RGB"), dtype=np.uint8)
+        # np.array (а не asarray) — гарантированно своя записываемая копия,
+        # не зависящая от буфера закрытой PIL-картинки.
+        return np.array(oriented.convert("RGB"), dtype=np.uint8)
 
 
 def preprocess(image: Image) -> ProcessedImage:

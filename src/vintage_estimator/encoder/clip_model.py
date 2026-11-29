@@ -9,6 +9,7 @@ encode_text() — zero-shot классификатору. Держать две 
 (это делают и API, и CLI), а модель создаётся один раз на процесс.
 """
 
+import os
 import threading
 
 import numpy as np
@@ -30,10 +31,44 @@ embeddings.shape[1], а каталог эмбедингов считается �
 CLIP_MEAN = (0.48145466, 0.45742791, 0.40821073)
 CLIP_STD = (0.26862954, 0.26130258, 0.27577711)
 
+DEVICE_ENV = "VINTAGE_DEVICE"
+"""Переменная окружения для явного выбора устройства: cpu, cuda, mps или auto."""
+
 _lock = threading.Lock()
 _model: "open_clip.model.CLIP | None" = None
 _tokenizer = None
 _device: str | None = None
+
+
+def _mps_available() -> bool:
+    """MPS есть только в сборках torch под Apple Silicon/macOS."""
+    mps = getattr(torch.backends, "mps", None)
+    return bool(mps is not None and mps.is_available())
+
+
+def select_device() -> str:
+    """Устройство для CLIP: VINTAGE_DEVICE=cpu|cuda|mps|auto или автоопределение.
+
+    По умолчанию: CUDA -> MPS (Apple Silicon) -> CPU. Явно выбранное, но
+    недоступное устройство — ошибка, а не тихий откат на CPU: иначе легко
+    решить, что считаешь на GPU, а на деле считать на CPU.
+    """
+    requested = os.environ.get(DEVICE_ENV, "auto").strip().lower() or "auto"
+    if requested == "auto":
+        if torch.cuda.is_available():
+            return "cuda"
+        if _mps_available():
+            return "mps"
+        return "cpu"
+    if requested not in {"cpu", "cuda", "mps"}:
+        raise ValueError(
+            f"{DEVICE_ENV}={requested!r}: ожидается cpu, cuda, mps или auto"
+        )
+    if requested == "cuda" and not torch.cuda.is_available():
+        raise ValueError(f"{DEVICE_ENV}=cuda, но CUDA недоступна")
+    if requested == "mps" and not _mps_available():
+        raise ValueError(f"{DEVICE_ENV}=mps, но MPS недоступна")
+    return requested
 
 
 def get_model() -> tuple["open_clip.model.CLIP", object, str]:
@@ -42,7 +77,7 @@ def get_model() -> tuple["open_clip.model.CLIP", object, str]:
     if _model is None:
         with _lock:
             if _model is None:
-                device = "cuda" if torch.cuda.is_available() else "cpu"
+                device = select_device()
                 model, _preprocess, _ = open_clip.create_model_and_transforms(
                     MODEL_NAME,
                     pretrained=PRETRAINED,
