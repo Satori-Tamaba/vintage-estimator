@@ -80,3 +80,16 @@ def test_predict_price_preserves_known_zero_price():
     prediction = predict_price(CLASSIFICATION, [RetrievedItem(item_id="free", score=1.0, price=0.0)])
     assert prediction.price == 0.0
     assert prediction.price_range == (0.0, 0.0)
+
+
+def test_median_price_keeps_zero_and_ignores_missing_price():
+    items = [
+        RetrievedItem(item_id="free", score=0.6, price=0.0),
+        RetrievedItem(item_id="normal", score=0.7, price=100.0),
+        RetrievedItem(item_id="outlier", score=0.9, price=10000.0),
+        RetrievedItem(item_id="unknown", score=1.0, price=None),
+    ]
+
+    prediction = predict_price(CLASSIFICATION, items, method="median")
+    assert prediction.price == 100.0
+    assert prediction.price_range == (0.0, 10000.0)

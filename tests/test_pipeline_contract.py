@@ -24,7 +24,7 @@ def test_pipeline_wires_all_stages_together(monkeypatch):
     monkeypatch.setattr(pipeline, "encode", lambda img: embedding)
     monkeypatch.setattr(pipeline, "classify", lambda emb: classification)
     monkeypatch.setattr(pipeline, "retrieve", lambda emb, top_k=5: similar_items)
-    monkeypatch.setattr(pipeline, "predict_price", lambda cls, items: prediction)
+    monkeypatch.setattr(pipeline, "predict_price", lambda cls, items, *, method: prediction)
 
     result = pipeline.estimate(image, top_k=3)
 

@@ -1,3 +1,6 @@
+from statistics import median
+from typing import Literal
+
 import pandas as pd
 
 from vintage_estimator.schemas import ClassificationResult, PricePrediction, RetrievedItem
@@ -7,6 +10,7 @@ from vintage_estimator.schemas import ClassificationResult, PricePrediction, Ret
 # контракт predict_price(classification, similar_items) не предполагает
 # параметра с таблицей цен, а она общая для всех запросов.
 _category_prices: dict[str, float] = {}
+PriceMethod = Literal["weighted", "median"]
 
 
 def load_category_prices(csv_path: str) -> None:
@@ -28,6 +32,8 @@ def load_category_prices(csv_path: str) -> None:
 def predict_price(
     classification: ClassificationResult,
     similar_items: list[RetrievedItem],
+    *,
+    method: PriceMethod = "weighted",
 ) -> PricePrediction:
     """Оценивает цену предмета по похожим предметам из retriever.
 
@@ -39,6 +45,10 @@ def predict_price(
     if not priced_items:
         price = _category_prices.get(classification.category)
         return PricePrediction(price=price)
+
+    prices = [item.price for item in priced_items]
+    if method == "median":
+        return PricePrediction(price=median(prices), price_range=(min(prices), max(prices)))
 
     weights = [max(item.score, 0.0) for item in priced_items]
     total_weight = sum(weights)
@@ -52,5 +62,4 @@ def predict_price(
             weight * item.price for weight, item in zip(weights, priced_items)
         ) / total_weight
 
-    prices = [item.price for item in priced_items]
     return PricePrediction(price=price, price_range=(min(prices), max(prices)))

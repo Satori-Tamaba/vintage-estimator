@@ -11,11 +11,14 @@ from vintage_estimator.schemas import EstimationResult, RetrievedItem
 def test_cli_json_and_rgb(tmp_path, monkeypatch, capsys):
     path = tmp_path / "gray.png"
     Image.new("L", (4, 3)).save(path)
-    monkeypatch.setattr(sys, "argv", ["vintage-estimator", str(path), "--json", "--top-k", "7"])
+    monkeypatch.setattr(
+        sys, "argv", ["vintage-estimator", str(path), "--json", "--top-k", "7", "--price-method", "median"]
+    )
 
-    def estimate(image, top_k):
+    def estimate(image, top_k, price_method):
         assert image.shape == (3, 4, 3)
         assert top_k == 7
+        assert price_method == "median"
         return EstimationResult(
             item="ваза", style=None, price=None,
             similar_items=[RetrievedItem(item_id="1", score=0.9, price=0)],

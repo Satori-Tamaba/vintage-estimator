@@ -13,7 +13,7 @@ from PIL import Image as PILImage
 
 from vintage_estimator.api import pipeline
 from vintage_estimator.api.app import app
-from vintage_estimator.schemas import ClassificationResult, PricePrediction, RetrievedItem
+from vintage_estimator.schemas import ClassificationResult, RetrievedItem
 
 client = TestClient(app)
 
@@ -37,7 +37,7 @@ def test_endpoint_runs_estimate_outside_event_loop(monkeypatch):
 
     calls = []
 
-    def estimate(image, top_k):
+    def estimate(image, top_k, price_method):
         calls.append((threading.get_ident(), top_k))
         return EstimationResult(item="vase", style=None, price=None)
 
@@ -65,7 +65,7 @@ def test_endpoint_applies_exif_orientation(monkeypatch):
 
     captured = {}
 
-    def estimate(image, top_k=5):
+    def estimate(image, top_k=5, price_method="weighted"):
         captured["shape"] = image.shape
         return EstimationResult(item="vase", style=None, price=None)
 
@@ -86,19 +86,25 @@ def test_endpoint_applies_exif_orientation(monkeypatch):
     assert captured["shape"] == (10, 20, 3)
 
 
-def test_estimate_endpoint_returns_pipeline_result(monkeypatch):
+@pytest.mark.parametrize(("path", "expected_price"), [
+    ("/estimate", 1650.0),
+    ("/estimate?price_method=median", 1200.0),
+])
+def test_estimate_endpoint_returns_pipeline_result(monkeypatch, path, expected_price):
     classification = ClassificationResult(category="vase", style="art-deco", confidence=0.9)
-    similar_items = [RetrievedItem(item_id="1", score=0.95, price=1000.0, title="Ваза")]
-    prediction = PricePrediction(price=1200.0)
+    similar_items = [
+        RetrievedItem(item_id="1", score=1.0, price=1000.0, title="Ваза"),
+        RetrievedItem(item_id="2", score=0.5, price=1200.0),
+        RetrievedItem(item_id="3", score=0.5, price=3400.0),
+    ]
 
     monkeypatch.setattr(pipeline, "preprocess", lambda img: img)
     monkeypatch.setattr(pipeline, "encode", lambda img: np.zeros(8, dtype=np.float32))
     monkeypatch.setattr(pipeline, "classify", lambda emb: classification)
     monkeypatch.setattr(pipeline, "retrieve", lambda emb, top_k=5: similar_items)
-    monkeypatch.setattr(pipeline, "predict_price", lambda cls, items: prediction)
 
     response = client.post(
-        "/estimate",
+        path,
         files={"file": ("photo.png", _fake_image_bytes(), "image/png")},
     )
 
@@ -106,7 +112,7 @@ def test_estimate_endpoint_returns_pipeline_result(monkeypatch):
     body = response.json()
     assert body["item"] == "vase"
     assert body["style"] == "art-deco"
-    assert body["price"] == 1200.0
+    assert body["price"] == expected_price
     assert body["similar_items"][0]["item_id"] == "1"
 
 
@@ -143,7 +149,7 @@ def test_estimate_endpoint_serializes_missing_price_as_null(monkeypatch):
     from vintage_estimator.schemas import EstimationResult
     from vintage_estimator.api import app as app_module
 
-    monkeypatch.setattr(app_module, "estimate", lambda image, top_k=5: EstimationResult(
+    monkeypatch.setattr(app_module, "estimate", lambda image, top_k=5, price_method="weighted": EstimationResult(
         item="vase", style=None, price=None,
     ))
     response = client.post(
@@ -179,7 +185,7 @@ def test_endpoint_accepts_image_at_exact_size_limit(monkeypatch):
 
     data = _fake_image_bytes()
     monkeypatch.setattr(app_module, "MAX_IMAGE_SIZE_BYTES", len(data))
-    monkeypatch.setattr(app_module, "estimate", lambda image, top_k=5: EstimationResult(
+    monkeypatch.setattr(app_module, "estimate", lambda image, top_k=5, price_method="weighted": EstimationResult(
         item="vase", style=None, price=None,
     ))
     response = client.post("/estimate", files={"file": ("photo.png", data, "image/png")})

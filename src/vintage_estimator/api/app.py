@@ -17,6 +17,7 @@ from PIL import Image as PILImage
 from pydantic import BaseModel
 
 from vintage_estimator.api.pipeline import estimate
+from vintage_estimator.price_prediction import PriceMethod
 from vintage_estimator.preprocessing import load_image
 
 
@@ -55,6 +56,7 @@ class EstimationResponse(BaseModel):
 async def estimate_endpoint(
     file: UploadFile = File(...),
     top_k: Annotated[int, Query(ge=1, le=100)] = 5,
+    price_method: PriceMethod = "weighted",
 ) -> EstimationResponse:
     if file.content_type not in ALLOWED_CONTENT_TYPES:
         raise HTTPException(
@@ -81,7 +83,7 @@ async def estimate_endpoint(
     ) as exc:
         raise HTTPException(status_code=400, detail=f"не удалось прочитать изображение: {exc}") from exc
 
-    result = await run_in_threadpool(estimate, image, top_k=top_k)
+    result = await run_in_threadpool(estimate, image, top_k=top_k, price_method=price_method)
 
     return EstimationResponse(
         item=result.item,

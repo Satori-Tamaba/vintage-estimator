@@ -15,6 +15,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(prog="vintage-estimator")
     parser.add_argument("image_path", help="путь к фото предмета")
     parser.add_argument("--top-k", type=int, default=5)
+    parser.add_argument("--price-method", choices=("weighted", "median"), default="weighted")
     parser.add_argument("--catalog-dir", help="каталог с embeddings.npz и embeddings_metadata.csv")
     parser.add_argument("--json", action="store_true", help="вывести результат в JSON")
     args = parser.parse_args()
@@ -33,7 +34,7 @@ def main() -> None:
             print(f"не удалось загрузить каталог: {exc}", file=sys.stderr)
             raise SystemExit(1) from exc
 
-    result = estimate(image, top_k=args.top_k)
+    result = estimate(image, top_k=args.top_k, price_method=args.price_method)
     print(json.dumps(asdict(result), ensure_ascii=False) if args.json else result)
 
 

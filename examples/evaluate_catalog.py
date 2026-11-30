@@ -1,6 +1,5 @@
 import argparse
 from pathlib import Path
-from statistics import median
 from tempfile import TemporaryDirectory
 
 import numpy as np
@@ -46,7 +45,6 @@ def evaluate(catalog_dir):
 
             classification = classify(embeddings[i])
             neighbors = retrieve(embeddings[i], top_k=5)
-            prices = [item.price for item in neighbors if item.price is not None]
             baseline = predict_price(classification, []).price
             category = labels[row["lot_id"]]
             results.append({
@@ -55,7 +53,7 @@ def evaluate(catalog_dir):
                 "predicted_category": classification.category,
                 "actual": row["price"],
                 "weighted": predict_price(classification, neighbors).price,
-                "neighbor_median": median(prices) if prices else baseline,
+                "neighbor_median": predict_price(classification, neighbors, method="median").price,
                 "category_median": baseline,
                 "same_category_at_5": sum(
                     labels[item.item_id] == category for item in neighbors
