@@ -1,0 +1,88 @@
+[data-testid="stMainBlockContainer"] {
+    max-width: 70rem;
+    padding-top: 3.75rem;
+}
+
+[data-testid="stHeading"] h1 {
+    font-size: clamp(1.9rem, 3.5vw, 2.85rem);
+    letter-spacing: -.035em;
+    line-height: 1.15;
+    padding-bottom: 1rem;
+}
+
+[data-testid="stHeading"] h2 {
+    font-size: 1.25rem;
+    letter-spacing: -.015em;
+}
+
+.st-key-photo-panel,
+.st-key-result-panel,
+.st-key-similar-panel {
+    padding: clamp(1rem, 2.3vw, 1.5rem);
+    border-radius: .875rem;
+}
+
+.st-key-result-panel [data-testid="stMetricValue"] {
+    font-size: clamp(2rem, 4vw, 3.125rem);
+    font-weight: 650;
+    letter-spacing: -.045em;
+}
+
+.st-key-photo-panel img {
+    border-radius: .5rem;
+}
+
+[data-testid="stAppDeployButton"] {
+    display: none;
+}
+
+.st-key-photo-panel button[kind="primary"]:not(:disabled) {
+    background: #12645c;
+    border-color: #12645c;
+    color: #fff;
+}
+
+.st-key-photo-panel button[kind="primary"]:not(:disabled):hover {
+    background: #0d514b;
+    border-color: #0d514b;
+}
+
+.st-key-photo-panel button[kind="primary"]:focus-visible {
+    outline: 2px solid #22867c;
+    outline-offset: 3px;
+}
+
+.st-key-similar-panel [data-testid="stText"] {
+    font-family: inherit;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.st-key-similar-panel hr,
+.st-key-result-panel hr {
+    margin: .25rem 0;
+}
+
+@media (min-width: 641px) {
+    [data-testid="stHorizontalBlock"]:has(.st-key-photo-panel):has(.st-key-result-panel) {
+        align-items: stretch;
+    }
+
+    [data-testid="stColumn"]:has(.st-key-photo-panel),
+    [data-testid="stColumn"]:has(.st-key-result-panel) {
+        display: flex;
+        flex-direction: column;
+    }
+
+    [data-testid="stColumn"] > [data-testid="stVerticalBlock"]:has(.st-key-photo-panel),
+    [data-testid="stColumn"] > [data-testid="stVerticalBlock"]:has(.st-key-result-panel),
+    [data-testid="stLayoutWrapper"]:has(> .st-key-photo-panel),
+    [data-testid="stLayoutWrapper"]:has(> .st-key-result-panel) {
+        flex: 1;
+    }
+
+    .st-key-photo-panel, .st-key-result-panel {
+        flex: 1;
+        min-height: 16rem;
+    }
+}

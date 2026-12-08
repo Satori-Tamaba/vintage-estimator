@@ -1,4 +1,5 @@
 import os
+from hashlib import sha256
 from pathlib import Path
 from zipfile import BadZipFile
 
@@ -18,71 +19,95 @@ def load_catalog(directory):
 
 def format_price(price):
     if price is None:
-        return "Нет данных"
+        return "—"
     return f"{price:,.0f}".replace(",", " ") + " ₽"
 
 
 catalog = Path(os.environ.get("VINTAGE_CATALOG_DIR") or Path(__file__).resolve().parents[1] / "data")
 
-st.set_page_config(page_title="Оценка антиквариата", page_icon="📷")
+st.set_page_config(page_title="Оценка антиквариата", layout="wide")
+style_css = Path(__file__).with_name("style.css").read_text(encoding="utf-8")
+st.html(f"<style>{style_css}</style>")
 st.title("Оценка антиквариата по фото")
 
-photo = st.file_uploader("Фото предмета", type=["jpg", "jpeg", "png", "webp"])
-if photo is None:
-    st.stop()
+input_column, result_column = st.columns([2, 3], gap="medium")
+result_panel = result_column.container(border=True, key="result-panel")
 
-if photo.size > 10 * 1024 * 1024:
-    st.error("Загрузите фото размером до 10 МБ.")
-    st.stop()
+with input_column.container(border=True, key="photo-panel"):
+    st.header("Фото предмета", anchor=False)
+    st.caption("JPG, PNG или WebP, до 10 МБ")
+    photo = st.file_uploader(
+        "Загрузить фото предмета",
+        type=["jpg", "jpeg", "png", "webp"],
+        label_visibility="collapsed",
+    )
+    photo_key = sha256(photo.getbuffer()).digest() if photo is not None else None
+    if photo_key != st.session_state.get("photo_key"):
+        st.session_state.photo_key = photo_key
+        st.session_state.pop("result", None)
 
-try:
-    image = load_image(photo)
-except (OSError, ValueError, Image.DecompressionBombError):
-    st.error("Не удалось прочитать фото. Попробуйте другой файл.")
-    st.stop()
+    image = None
+    if photo is not None and photo.size > 10 * 1024 * 1024:
+        st.error("Загрузите фото размером до 10 МБ.")
+    elif photo is not None:
+        try:
+            image = load_image(photo)
+        except (OSError, ValueError, Image.DecompressionBombError):
+            st.error("Не удалось прочитать фото. Загрузите другой файл.")
+        if image is not None:
+            preview = Image.fromarray(image)
+            preview.thumbnail((720, 220))
+            st.image(preview)
 
-st.image(image, width=320)
-with st.form("estimate"):
-    top_k = st.number_input("Количество аналогов", min_value=1, max_value=100, value=5)
-    submitted = st.form_submit_button("Оценить фото", type="primary")
+    submitted = st.button("Оценить фото", type="primary", disabled=image is None, use_container_width=True)
 
-if not submitted:
-    st.stop()
+with result_panel:
+    st.header("Результат", anchor=False)
+    if submitted:
+        st.session_state.pop("result", None)
+        try:
+            with st.spinner("Оцениваем предмет…"):
+                load_catalog(catalog)
+                st.session_state.result = estimate(image)
+        except (OSError, ValueError, KeyError, EOFError, BadZipFile, RuntimeError) as exc:
+            st.error("Не удалось оценить фото. Попробуйте ещё раз.")
+            with st.expander("Подробности ошибки"):
+                st.text(str(exc))
+            st.stop()
 
-try:
-    with st.spinner("Загружаем каталог и ищем аналоги…"):
-        load_catalog(catalog)
-        result = estimate(image, top_k=top_k)
-except (OSError, ValueError, KeyError, EOFError, BadZipFile, RuntimeError) as exc:
-    st.error("Не удалось оценить фото.")
-    with st.expander("Подробности ошибки"):
-        st.text(str(exc))
-    st.stop()
+    result = st.session_state.get("result")
+    if result is None:
+        if image is None:
+            st.caption("Загрузите фото, чтобы узнать ориентировочную цену.")
+        else:
+            st.caption("Нажмите «Оценить фото», чтобы рассчитать цену.")
+        st.stop()
 
-category, price = st.columns(2)
-category.metric("Категория по модели", result.item)
-price.metric("Ориентировочная цена", format_price(result.price))
-if result.price_range:
-    low, high = result.price_range
-    st.caption(f"Типичный диапазон: {format_price(low)} – {format_price(high)}")
-if result.style:
-    st.text(f"Стиль: {result.style} · уверенность {result.style_confidence:.0%}")
-    if result.style_group:
-        st.caption(f"Группа стиля: {result.style_group}")
-    if result.style_candidates:
-        candidates = ", ".join(
-            f"{style} ({confidence:.0%})"
-            for style, confidence in result.style_candidates
-        )
-        st.caption(f"Ближайшие стили: {candidates}")
+    st.metric("Ориентировочная цена", format_price(result.price))
+    if result.price_range:
+        low, high = result.price_range
+        st.caption(f"Типичный диапазон · {format_price(low)} – {format_price(high)}")
+    elif result.price is None:
+        st.caption("В каталоге недостаточно данных для оценки цены.")
 
-st.subheader("Похожие лоты")
-if not result.similar_items:
-    st.info("В каталоге нет подходящих лотов.")
+    st.divider()
+    category, style = st.columns(2)
+    category.caption("Категория")
+    category.text(result.item)
+    if result.style:
+        style.caption("Вероятный стиль")
+        style.text(result.style)
 
-for item in result.similar_items:
-    with st.container(border=True):
-        st.text(item.title or f"Лот {item.item_id}")
-        st.caption(f"{format_price(item.price)} · Сходство {item.score:.2f}")
+with st.container(border=True, key="similar-panel"):
+    st.header("Похожие лоты", anchor=False)
+    if not result.similar_items:
+        st.caption("Подходящие лоты в каталоге не найдены.")
+
+    for index, item in enumerate(result.similar_items):
+        if index:
+            st.divider()
+        details, action = st.columns([4, 1], gap="medium", vertical_alignment="center")
+        details.text(item.title or f"Лот {item.item_id}")
+        details.caption(format_price(item.price) if item.price is not None else "Цена не указана")
         if item.image_url and item.image_url.startswith(("https://", "http://")):
-            st.link_button("Фото лота", item.image_url)
+            action.link_button("Фото лота", item.image_url, use_container_width=True)
