@@ -35,6 +35,41 @@ def test_canonical_category_maps_dirty_dataset_labels():
     assert canonical_category(None) is None
 
 
+def test_classify_fills_style_fields_from_style_predictor(monkeypatch):
+    """classify() — единственное место, где категория и стиль склеиваются
+    в ClassificationResult. Подменяем CLIP и kNN, чтобы не грузить веса."""
+    from vintage_estimator.classifier import classifier as classifier_module
+    from vintage_estimator.classifier.style import StyleCandidate, StylePrediction
+
+    text_matrix = np.eye(2, dtype=np.float32)
+    monkeypatch.setattr(
+        classifier_module,
+        "_text_embeddings",
+        lambda: (("Ваза", "Тарелка"), text_matrix, 1.0),
+    )
+    monkeypatch.setattr(
+        classifier_module,
+        "predict_style",
+        lambda embedding: StylePrediction(
+            style="Ар-деко",
+            group="Модерн/Ар-деко",
+            confidence=0.7,
+            candidates=(
+                StyleCandidate("Ар-деко", 0.7),
+                StyleCandidate("Модерн", 0.2),
+            ),
+        ),
+    )
+
+    result = classifier_module.classify(np.array([1.0, 0.0], dtype=np.float32))
+
+    assert result.category == "Ваза"
+    assert result.style == "Ар-деко"
+    assert result.style_group == "Модерн/Ар-деко"
+    assert result.style_confidence == 0.7
+    assert result.style_candidates == (("Ар-деко", 0.7), ("Модерн", 0.2))
+
+
 # --- сам классификатор: нужны веса CLIP ---
 
 
@@ -48,11 +83,14 @@ def _sample_embedding(seed: int = 0) -> np.ndarray:
 
 @pytest.mark.slow
 def test_classify_returns_valid_category_and_confidence():
+    from vintage_estimator.classifier.style import clear_style_reference
+
+    clear_style_reference()
     result = classify(_sample_embedding())
 
     assert result.category in CATEGORY_NAMES
     assert 0.0 <= result.confidence <= 1.0
-    assert result.style is None  # стили сознательно не определяем
+    assert result.style is None  # reference стилей не загружен
 
 
 @pytest.mark.slow

@@ -1,9 +1,14 @@
-"""Zero-shot классификатор категории на CLIP.
+"""Zero-shot классификатор категории и kNN-предсказатель стиля на CLIP.
 
-Обучение не нужно: image embedding (из encoder.encode()) сравнивается с
-текстовыми эмбедингами промптов из classifier.categories.CATEGORIES.
-Побеждает категория с максимальным косинусным сходством; confidence —
-softmax по сходствам (температура — logit_scale модели, у openai-CLIP ~100).
+Категория не требует обучения: image embedding (из encoder.encode())
+сравнивается с текстовыми эмбедингами промптов из
+classifier.categories.CATEGORIES. Побеждает категория с максимальным
+косинусным сходством; confidence — softmax по сходствам (температура —
+logit_scale модели, у openai-CLIP ~100).
+
+Стиль определяется иначе: zero-shot промпты на этом датасете работают
+хуже majority, поэтому используется kNN по размеченным фото
+(classifier.style). Если reference не загружен, style остаётся None.
 
 Текстовые эмбединги считаются один раз при первом вызове classify() и
 кэшируются: им нужно по одному forward на промпт, а промпты не меняются.
@@ -14,6 +19,7 @@ import threading
 import numpy as np
 
 from vintage_estimator.classifier import categories
+from vintage_estimator.classifier.style import predict_style
 from vintage_estimator.encoder import clip_model
 from vintage_estimator.schemas import ClassificationResult, Embedding
 
@@ -24,12 +30,11 @@ _logit_scale: float | None = None
 
 
 def classify(embedding: Embedding) -> ClassificationResult:
-    """Определяет категорию предмета по эмбедингу.
+    """Определяет категорию и стиль предмета по эмбедингу.
 
-    Результат идёт в price_prediction.predict_price() как контекст
-    для оценки цены. style не определяем (широкие «стили» Монетника —
-    «Античный», «Модерн»... — без явного списка промптов zero-shot не
-    ловит); schema допускает style=None.
+    Категория идёт в price_prediction.predict_price() как контекст для
+    оценки цены. Стиль определяется kNN по размеченным фото; если
+    reference не загружен, возвращается None (схема это допускает).
     """
     text_names, text_matrix, logit_scale = _text_embeddings()
 
@@ -44,10 +49,18 @@ def classify(embedding: Embedding) -> ClassificationResult:
     probabilities = _softmax(similarities * logit_scale)
 
     best = int(np.argmax(probabilities))
+    style_prediction = predict_style(vector)
     return ClassificationResult(
         category=text_names[best],
-        style=None,
+        style=style_prediction.style if style_prediction else None,
         confidence=float(probabilities[best]),
+        style_group=style_prediction.group if style_prediction else None,
+        style_confidence=style_prediction.confidence if style_prediction else 0.0,
+        style_candidates=(
+            tuple((candidate.style, candidate.confidence) for candidate in style_prediction.candidates)
+            if style_prediction
+            else ()
+        ),
     )
 
 

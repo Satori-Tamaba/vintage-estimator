@@ -29,10 +29,9 @@ def download_and_extract_drive_zip(url: str, output_dir: Path | str) -> None:
         raise FileNotFoundError("Ошибка: Не удалось скачать файл с Google Диска.")
 
 
-
 if __name__ == "__main__":
 
-    GOOGLE_DRIVE_URL = url = "https://drive.google.com/file/d/1HSM40tYboRt2zRNa49MCl0psTWvsABOF/view?usp=drive_link"
+    GOOGLE_DRIVE_URL = url = "https://drive.google.com/file/d/1OuL524DdCiRwdlYeDcT5Mqe4VTtfrPU1/view?usp=drive_link"
     PROJECT_ROOT = Path(__file__).resolve().parent.parent
     TARGET_DATA_DIR = PROJECT_ROOT / "data"
 

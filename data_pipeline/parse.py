@@ -61,7 +61,7 @@ class ParserConfig:
     """Все настройки парсера в одном месте."""
 
     data_dir: Path = ROOT / "data"
-    delay: float = 0.5
+    delay: float = 1.5
     retries: int = 3
     timeout: int = 30
     max_image_bytes: int = 5 * 1024 * 1024  # 5 МБ

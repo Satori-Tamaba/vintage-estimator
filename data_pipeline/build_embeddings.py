@@ -37,7 +37,11 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from vintage_estimator.classifier import canonical_category  # noqa: E402
+from vintage_estimator.classifier import (  # noqa: E402
+    canonical_category,
+    canonical_style,
+    canonical_style_group,
+)
 from vintage_estimator.encoder import encode_batch, EMBEDDING_DIM  # noqa: E402
 from vintage_estimator.preprocessing import load_image as read_image, preprocess  # noqa: E402
 
@@ -58,7 +62,7 @@ def lot_id_from_url(url: str) -> str:
 
     Это же правило использовал parse.py, когда называл файлы в raw_image.
     """
-    match = LOT_ID_RE.search((url or "").strip())
+    match = LOT_ID_RE.search(url.strip() if isinstance(url, str) else "")
     return match.group(1) if match else ""
 
 
@@ -108,6 +112,10 @@ def main() -> None:
         "--out-csv", type=Path, default=METADATA_CSV,
         help="куда писать метаданные (одна строка на строку матрицы)",
     )
+    parser.add_argument(
+        "--force", action="store_true",
+        help="пересобрать каталог с нуля, не дописывая существующие файлы",
+    )
     args = parser.parse_args()
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -119,7 +127,7 @@ def main() -> None:
     rows = load_rows(csv_paths)
     log.info("Лотов в CSV: %d (%s)", len(rows), [p.name for p in csv_paths])
 
-    prev_matrix, prev_meta = load_done(args.out_npz, args.out_csv)
+    prev_matrix, prev_meta = (None, pd.DataFrame()) if args.force else load_done(args.out_npz, args.out_csv)
     already_done = set(prev_meta["lot_id"].astype(str)) if not prev_meta.empty else set()
     todo = rows[~rows["lot_id"].isin(already_done)].reset_index(drop=True)
     total = len(already_done) + len(todo)
@@ -158,9 +166,13 @@ def main() -> None:
                     "category": row.get("category"),
                     "canon_category": canonical_category(row.get("category") or ""),
                     "style": row.get("style"),
+                    "canon_style": canonical_style(row.get("style")),
+                    "canon_group": canonical_style_group(row.get("style")),
                     "era": row.get("era"),
                     "country": row.get("country"),
+                    "condition": row.get("condition"),
                     "title": row.get("title"),
+                    "url": row.get("url"),
                     "image_url": row.get("image_url"),
                 }
             )

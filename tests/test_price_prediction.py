@@ -35,7 +35,7 @@ def test_predict_price_weights_by_similarity_score():
         RetrievedItem(item_id="far", score=0.1, price=100.0),
     ]
 
-    prediction = predict_price(CLASSIFICATION, items)
+    prediction = predict_price(CLASSIFICATION, items, method="weighted")
 
     # Более похожий предмет (score=0.9) должен тянуть цену к себе сильнее.
     assert prediction.price > 550.0
@@ -48,7 +48,7 @@ def test_predict_price_falls_back_to_plain_average_when_scores_are_zero():
         RetrievedItem(item_id="2", score=0.0, price=300.0),
     ]
 
-    prediction = predict_price(CLASSIFICATION, items)
+    prediction = predict_price(CLASSIFICATION, items, method="weighted")
 
     assert prediction.price == 200.0
 
@@ -93,3 +93,30 @@ def test_median_price_keeps_zero_and_ignores_missing_price():
     prediction = predict_price(CLASSIFICATION, items, method="median")
     assert prediction.price == 100.0
     assert prediction.price_range == (0.0, 10000.0)
+
+
+def test_predict_price_defaults_to_median():
+    items = [
+        RetrievedItem(item_id="1", score=0.9, price=1000.0),
+        RetrievedItem(item_id="2", score=0.8, price=2000.0),
+        RetrievedItem(item_id="3", score=0.7, price=3000.0),
+        RetrievedItem(item_id="4", score=0.6, price=100000.0),
+    ]
+
+    prediction = predict_price(CLASSIFICATION, items)
+
+    # Медиана, а не среднее: дорогой выброс не должен тянуть оценку вверх.
+    assert prediction.price == 2500.0
+    assert prediction.price_range == (1750.0, 27250.0)
+
+
+def test_price_range_is_interquartile_for_four_or_more_prices():
+    items = [
+        RetrievedItem(item_id=str(i), score=1.0, price=price)
+        for i, price in enumerate([100.0, 200.0, 300.0, 400.0])
+    ]
+
+    prediction = predict_price(CLASSIFICATION, items, method="median")
+
+    assert prediction.price == 250.0
+    assert prediction.price_range == (175.0, 325.0)

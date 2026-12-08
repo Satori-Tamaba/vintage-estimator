@@ -30,6 +30,9 @@ class ClassificationResult:
     category: str
     style: str | None = None
     confidence: float = 0.0
+    style_group: str | None = None
+    style_confidence: float = 0.0
+    style_candidates: tuple[tuple[str, float], ...] = field(default_factory=tuple)
 
 
 @dataclass
@@ -59,4 +62,8 @@ class EstimationResult:
     item: str
     style: str | None
     price: float | None
+    price_range: tuple[float, float] | None = None
     similar_items: list[RetrievedItem] = field(default_factory=list)
+    style_group: str | None = None
+    style_confidence: float = 0.0
+    style_candidates: tuple[tuple[str, float], ...] = field(default_factory=tuple)

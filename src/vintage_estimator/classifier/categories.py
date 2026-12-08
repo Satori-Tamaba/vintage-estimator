@@ -203,7 +203,9 @@ def canonical_category(raw: str | None) -> str | None:
 
 
 def _norm(raw: str | None) -> str:
-    return (raw or "").strip().lower().replace("ё", "е")
+    if not isinstance(raw, str):
+        return ""
+    return raw.strip().lower().replace("ё", "е")
 
 
 def _category_from_suffix(label: str) -> str | None:

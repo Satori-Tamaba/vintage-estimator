@@ -23,6 +23,9 @@ dependencies = [
     "torchvision>=0.29.1",
     "tqdm>=4.70.1",
     "pytest>=9.1.1",
+    "streamlit>=1.68.0",
+    "scikit-learn>=1.9.1",
+    "catboost>=1.2.10",
 ]
 
 [project.optional-dependencies]

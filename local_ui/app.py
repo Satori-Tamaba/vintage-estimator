@@ -62,8 +62,19 @@ except (OSError, ValueError, KeyError, EOFError, BadZipFile, RuntimeError) as ex
 category, price = st.columns(2)
 category.metric("Категория по модели", result.item)
 price.metric("Ориентировочная цена", format_price(result.price))
+if result.price_range:
+    low, high = result.price_range
+    st.caption(f"Типичный диапазон: {format_price(low)} – {format_price(high)}")
 if result.style:
-    st.text(f"Стиль: {result.style}")
+    st.text(f"Стиль: {result.style} · уверенность {result.style_confidence:.0%}")
+    if result.style_group:
+        st.caption(f"Группа стиля: {result.style_group}")
+    if result.style_candidates:
+        candidates = ", ".join(
+            f"{style} ({confidence:.0%})"
+            for style, confidence in result.style_candidates
+        )
+        st.caption(f"Ближайшие стили: {candidates}")
 
 st.subheader("Похожие лоты")
 if not result.similar_items:

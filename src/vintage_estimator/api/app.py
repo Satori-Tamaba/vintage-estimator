@@ -14,7 +14,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, File, HTTPException, Query, UploadFile
 from starlette.concurrency import run_in_threadpool
 from PIL import Image as PILImage
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from vintage_estimator.api.pipeline import estimate
 from vintage_estimator.price_prediction import PriceMethod
@@ -45,10 +45,19 @@ class RetrievedItemResponse(BaseModel):
     image_url: str | None = None
 
 
+class StyleCandidateResponse(BaseModel):
+    style: str
+    confidence: float
+
+
 class EstimationResponse(BaseModel):
     item: str
     style: str | None
+    style_group: str | None = None
+    style_confidence: float = 0.0
+    style_candidates: list[StyleCandidateResponse] = Field(default_factory=list)
     price: float | None
+    price_range: tuple[float, float] | None = None
     similar_items: list[RetrievedItemResponse]
 
 
@@ -56,7 +65,7 @@ class EstimationResponse(BaseModel):
 async def estimate_endpoint(
     file: UploadFile = File(...),
     top_k: Annotated[int, Query(ge=1, le=100)] = 5,
-    price_method: PriceMethod = "weighted",
+    price_method: PriceMethod = "median",
 ) -> EstimationResponse:
     if file.content_type not in ALLOWED_CONTENT_TYPES:
         raise HTTPException(
@@ -88,7 +97,14 @@ async def estimate_endpoint(
     return EstimationResponse(
         item=result.item,
         style=result.style,
+        style_group=result.style_group,
+        style_confidence=result.style_confidence,
+        style_candidates=[
+            StyleCandidateResponse(style=style, confidence=confidence)
+            for style, confidence in result.style_candidates
+        ],
         price=result.price,
+        price_range=result.price_range,
         similar_items=[
             RetrievedItemResponse(
                 item_id=i.item_id,

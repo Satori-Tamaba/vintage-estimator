@@ -15,7 +15,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(prog="vintage-estimator")
     parser.add_argument("image_path", help="путь к фото предмета")
     parser.add_argument("--top-k", type=int, default=5)
-    parser.add_argument("--price-method", choices=("weighted", "median"), default="weighted")
+    parser.add_argument("--price-method", choices=("weighted", "median"), default="median")
     parser.add_argument("--catalog-dir", help="каталог с embeddings.npz и embeddings_metadata.csv")
     parser.add_argument("--json", action="store_true", help="вывести результат в JSON")
     args = parser.parse_args()

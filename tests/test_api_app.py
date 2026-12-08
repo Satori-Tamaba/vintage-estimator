@@ -87,11 +87,19 @@ def test_endpoint_applies_exif_orientation(monkeypatch):
 
 
 @pytest.mark.parametrize(("path", "expected_price"), [
-    ("/estimate", 1650.0),
+    ("/estimate", 1200.0),
+    ("/estimate?price_method=weighted", 1650.0),
     ("/estimate?price_method=median", 1200.0),
 ])
 def test_estimate_endpoint_returns_pipeline_result(monkeypatch, path, expected_price):
-    classification = ClassificationResult(category="vase", style="art-deco", confidence=0.9)
+    classification = ClassificationResult(
+        category="vase",
+        style="Ар-деко",
+        confidence=0.9,
+        style_group="Модерн/Ар-деко",
+        style_confidence=0.65,
+        style_candidates=(("Ар-деко", 0.65), ("Модерн", 0.2)),
+    )
     similar_items = [
         RetrievedItem(item_id="1", score=1.0, price=1000.0, title="Ваза"),
         RetrievedItem(item_id="2", score=0.5, price=1200.0),
@@ -111,8 +119,15 @@ def test_estimate_endpoint_returns_pipeline_result(monkeypatch, path, expected_p
     assert response.status_code == 200
     body = response.json()
     assert body["item"] == "vase"
-    assert body["style"] == "art-deco"
+    assert body["style"] == "Ар-деко"
+    assert body["style_group"] == "Модерн/Ар-деко"
+    assert body["style_confidence"] == 0.65
+    assert body["style_candidates"] == [
+        {"style": "Ар-деко", "confidence": 0.65},
+        {"style": "Модерн", "confidence": 0.2},
+    ]
     assert body["price"] == expected_price
+    assert body["price_range"] == [1000.0, 3400.0]
     assert body["similar_items"][0]["item_id"] == "1"
 
 

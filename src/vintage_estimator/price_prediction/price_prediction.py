@@ -1,9 +1,19 @@
 from statistics import median
 from typing import Literal
 
+import numpy as np
 import pandas as pd
 
 from vintage_estimator.schemas import ClassificationResult, PricePrediction, RetrievedItem
+
+PRICE_K = 10
+"""Сколько ближайших соседей использует оценка цены.
+
+``top_k`` в API отвечает за список «похожих лотов» в ответе, а цена
+считается по более широкому окружению: на замерах медиана по 10 соседям
+устойчивее, чем по 5. Если пользователь запросил ``top_k > PRICE_K``,
+pipeline передаёт все запрошенные аналоги.
+"""
 
 # категория -> типичная цена по датасету, заполняется load_category_prices().
 # Модуль-level состояние по той же причине, что и в retriever/index.py:
@@ -33,9 +43,13 @@ def predict_price(
     classification: ClassificationResult,
     similar_items: list[RetrievedItem],
     *,
-    method: PriceMethod = "weighted",
+    method: PriceMethod = "median",
 ) -> PricePrediction:
     """Оценивает цену предмета по похожим предметам из retriever.
+
+    По умолчанию берётся медиана цен соседей: она устойчивее к дорогим
+    выбросам, чем взвешенное среднее. Диапазон — P25–P75 (на выборке из
+    1–3 цен квартили вырождаются, поэтому там используется min–max).
 
     Если у similar_items нет цены (пустой список или ни у кого не указана),
     берём типичную цену по категории из _category_prices — это грубее, чем
@@ -47,8 +61,10 @@ def predict_price(
         return PricePrediction(price=price)
 
     prices = [item.price for item in priced_items]
+    price_range = _price_range(prices)
+
     if method == "median":
-        return PricePrediction(price=median(prices), price_range=(min(prices), max(prices)))
+        return PricePrediction(price=float(median(prices)), price_range=price_range)
 
     weights = [max(item.score, 0.0) for item in priced_items]
     total_weight = sum(weights)
@@ -62,4 +78,16 @@ def predict_price(
             weight * item.price for weight, item in zip(weights, priced_items)
         ) / total_weight
 
-    return PricePrediction(price=price, price_range=(min(prices), max(prices)))
+    return PricePrediction(price=price, price_range=price_range)
+
+
+def _price_range(prices: list[float]) -> tuple[float, float]:
+    """Типичный разброс цен соседей: P25–P75.
+
+    Квартили на 1–3 значениях вырождаются или совпадают с медианой, поэтому
+    для маленькой выборки честнее показать min–max.
+    """
+    if len(prices) < 4:
+        return (min(prices), max(prices))
+    low, high = np.percentile(prices, [25, 75])
+    return (float(low), float(high))
